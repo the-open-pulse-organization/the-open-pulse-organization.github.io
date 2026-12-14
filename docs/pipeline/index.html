@@ -6,7 +6,7 @@
 <title data-rh="true">Quest Pipeline | Open Pulse Docs</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:url" content="https://openpulse.science/docs/pipeline"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Quest Pipeline | Open Pulse Docs"><meta data-rh="true" name="description" content="A quest is a YAML-configured run of the analysis pipeline: crawl a"><meta data-rh="true" property="og:description" content="A quest is a YAML-configured run of the analysis pipeline: crawl a"><link data-rh="true" rel="canonical" href="https://openpulse.science/docs/pipeline"><link data-rh="true" rel="alternate" href="https://openpulse.science/docs/pipeline" hreflang="en"><link data-rh="true" rel="alternate" href="https://openpulse.science/docs/pipeline" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Quest Pipeline","item":"https://openpulse.science/docs/pipeline"}]}</script><link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="true">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&amp;family=Manrope:wght@400;500;600;700&amp;display=swap"><link rel="stylesheet" href="/docs/assets/css/styles.4113eeda.css">
-<script src="/docs/assets/js/runtime~main.57229df3.js" defer="defer"></script>
+<script src="/docs/assets/js/runtime~main.ab34613b.js" defer="defer"></script>
 <script src="/docs/assets/js/main.651b29a0.js" defer="defer"></script>
 </head>
 <body>
@@ -38,9 +38,32 @@ is a real production example.</p>
 (<code>pipeline/config.py</code>); unknown keys are rejected.</li>
 <li class=""><strong>Retry.</strong> Every step is wrapped with <code>quest.retry</code>
 (<code>max_attempts</code>, default 3; <code>backoff_seconds</code>, default 5).</li>
-<li class=""><strong>Checkpoint / resume.</strong> Progress persists to
-<code>.quest-checkpoints/&lt;quest-name&gt;.json</code>; <code>quest start --resume</code> skips
-completed steps.</li>
+<li class=""><strong>Checkpoint / resume.</strong> Progress persists (atomically) to
+<code>.quest-checkpoints/&lt;quest-name&gt;.json</code>, together with a hash of each
+completed step&#x27;s effective config. <code>quest start --resume</code> skips a
+step only when it completed <em>and</em> its YAML block is unchanged; an
+edited step re-runs, and so does every step after it. Changes under
+<code>quest.services</code> do not invalidate a step. A run that finishes marks
+the checkpoint <code>complete</code>, so a later <code>--resume</code> reports
+&quot;Nothing to resume&quot; instead of silently doing nothing; a run without
+<code>--resume</code> always starts over. Checkpoints written before the hashes
+existed are still read, and their steps are trusted as complete.</li>
+<li class=""><strong>Partial failures.</strong> <code>metadata_extractor</code> and <code>sparql_upload</code> keep
+going past individual item errors, but only up to
+<code>max_failure_ratio</code> (default <code>0.05</code>; <code>0</code> = any failure fails the
+step). The ratio is failed items over <em>all</em> items in the step&#x27;s
+scope, including those an earlier run already finished. Over the
+limit, the step fails: it is retried, it is not checkpointed, and
+<code>quest start</code> exits with code 1 and a summary naming the step.</li>
+<li class=""><strong>Failed-items file.</strong> Each run of those two steps writes
+<code>&lt;dir&gt;.&lt;step&gt;.failed.json</code> next to the step&#x27;s data directory (for
+example <code>.quest-artifacts/metadata-json.sparql_upload.failed.json</code>),
+listing every item left failed, the stage (<code>extract</code> or <code>upload</code>)
+and the error. The next run retries from it: the extractor
+re-extracts entities with no output file and, with
+<code>stream_to_sparql</code>, re-pushes entities that were extracted but not
+uploaded; on a retry attempt or <code>--resume</code>, <code>sparql_upload</code> re-sends
+only the listed files plus any file changed since.</li>
 <li class=""><strong>Services.</strong> A run-scoped <code>ServiceContainer</code> is built from
 <code>quest.services</code> at start, injected into each step as
 <code>context[&quot;services&quot;]</code>, and closed on exit (success or failure).</li>

@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkopen_pulse_docs_site=self.webpackChunkopen_pulse_docs_site||[]).push([[4884],{4884(e,s,c){c.d(s,{createArchitectureServices:()=>p.S});var p=c(2186);c(3228)}}]);
